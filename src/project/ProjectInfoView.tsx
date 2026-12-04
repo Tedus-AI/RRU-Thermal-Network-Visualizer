@@ -70,10 +70,36 @@ function LoadingState() {
   );
 }
 
+/**
+ * Why a project that cannot be found here may still exist: one of the places
+ * projects are kept is set up but cannot be read right now. Signing in (or
+ * re-granting the folder) reloads the projects, and this one opens by itself.
+ */
+function unreachableHint(folder: ReturnType<typeof useFolderStore.getState>): string | null {
+  if (folder.sharepoint.enabled && folder.sharepoint.status !== 'connected') {
+    return 'SharePoint 目前沒有連線，這個專案可能只存在 SharePoint 上。請從右上角的儲存狀態重新登入 SharePoint，完成後會自動開啟。';
+  }
+  if (folder.handle != null && folder.status === 'needs_permission') {
+    return '本機資料夾需要重新授權，這個專案可能只存在本機資料夾。請從右上角的儲存狀態重新授權，完成後會自動開啟。';
+  }
+  return null;
+}
+
 /** 01 §22 */
-function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
+function ErrorState({
+  message,
+  missingProjectId,
+  onRetry,
+}: {
+  message: string;
+  /** Set when the failure is that the project is not in the cache. */
+  missingProjectId: string | null;
+  onRetry: () => void;
+}) {
   const [showDetail, setShowDetail] = useState(false);
   const navigate = useNavigate();
+  // Follows the storage lights, which can change while this card is up.
+  const hint = useFolderStore((s) => (missingProjectId ? unreachableHint(s) : null));
   return (
     <div className="flex h-full items-center justify-center p-8">
       <div className="max-w-md rounded-lg border border-danger-500/30 bg-surface p-7 text-center">
@@ -81,6 +107,16 @@ function ErrorState({ message, onRetry }: { message: string; onRetry: () => void
           <AlertTriangle size={20} />
         </div>
         <h1 className="text-[16px] font-bold text-ink-900">無法載入專案</h1>
+        {missingProjectId && (
+          <p className="mt-2 text-[12.5px] break-words text-ink-500">
+            找不到專案「<span className="font-semibold text-ink-700">{missingProjectId}</span>」。
+          </p>
+        )}
+        {hint && (
+          <p className="mt-2 rounded border border-warn-500/40 bg-warn-100/50 px-2.5 py-1.5 text-left text-[12px] leading-relaxed text-warn-600">
+            {hint}
+          </p>
+        )}
         <div className="mt-5 flex justify-center gap-2">
           <Button variant="primary" icon={<RefreshCw size={15} />} onClick={onRetry}>
             重試
@@ -160,6 +196,7 @@ export function ProjectInfoView() {
 
   const status = useProjectStore((s) => s.status);
   const error = useProjectStore((s) => s.error);
+  const missingProjectId = useProjectStore((s) => s.missingProjectId);
   const draft = useProjectStore((s) => s.draft);
   const readOnly = useProjectStore((s) => s.isReadOnly());
   const isNew = useProjectStore((s) => s.isNew);
@@ -268,6 +305,7 @@ export function ProjectInfoView() {
     return (
       <ErrorState
         message={error ?? '未知錯誤'}
+        missingProjectId={missingProjectId}
         onRetry={() => useProjectStore.getState().openProject(projectId)}
       />
     );

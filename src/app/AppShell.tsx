@@ -37,7 +37,10 @@ import { describePrune, startComponentDeletionSync } from '@/data/componentDelet
 import { useComponentStore } from '@/data/componentStore';
 import { toast } from '@/ui/toast';
 import { Button, Modal } from '@/ui/primitives';
+import { Loader2 } from 'lucide-react';
 import { projectPath } from './navigation';
+import { useMissingProjectRecovery } from './useMissingProjectRecovery';
+import type { MissingProjectAction } from './missingProject';
 
 /** `/project/<id>/<screen>` → its parts, or null elsewhere. */
 function routeProject(pathname: string): { projectId: string; screen: string } | null {
@@ -48,6 +51,22 @@ function routeProject(pathname: string): { projectId: string; screen: string } |
   } catch {
     return null;
   }
+}
+
+/**
+ * Stands in for the screen while the project in the address bar is being
+ * looked for (`useMissingProjectRecovery`), so its "無法載入專案" card does not
+ * flash up for a project that is about to open.
+ */
+function OpeningProject({ action }: { action: MissingProjectAction }) {
+  return (
+    <div className="flex h-full items-center justify-center">
+      <span className="flex items-center gap-2 text-[13px] text-ink-400">
+        <Loader2 className="size-4 animate-spin" aria-hidden />
+        {action === 'wait' ? '正在同步本機資料夾的專案…' : '正在開啟專案…'}
+      </span>
+    </div>
+  );
 }
 
 /** How often, at most, the open project is compared with SharePoint. */
@@ -61,6 +80,10 @@ export function AppShell() {
   locationRef.current = location.pathname;
   const projectId = useProjectStore((s) => s.draft?.project_id ?? null);
   const isNewProject = useProjectStore((s) => s.isNew);
+  // The project in the address bar may not be in the cache yet (or at all)
+  // when the tool is opened after a while; see `missingProject.ts`.
+  const recovery = useMissingProjectRecovery();
+  const holdScreen = recovery === 'wait' || recovery === 'reopen' || recovery === 'leave';
 
   // Pick up a folder bound in an earlier session, then keep edits flowing to it:
   // stores flush themselves, and the flush reaches the folder.
@@ -159,7 +182,7 @@ export function AppShell() {
             <div className="min-h-0 flex-1">
               {/* A screen crash must never blank the whole app. */}
               <ScreenErrorBoundary resetKey={location.pathname}>
-                <Outlet />
+                {holdScreen ? <OpeningProject action={recovery} /> : <Outlet />}
               </ScreenErrorBoundary>
             </div>
           </main>
