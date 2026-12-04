@@ -34,6 +34,12 @@ interface ProjectStoreState {
   dirty: boolean;
   status: LoadStatus;
   error: string | null;
+  /**
+   * The project `openProject` last failed to find, while that failure stands.
+   * The shell reads it to recover (`app/missingProject.ts`) instead of leaving
+   * a dead-end error screen up.
+   */
+  missingProjectId: string | null;
   projects: Project[];
 
   refreshProjects: () => Project[];
@@ -91,6 +97,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
   dirty: false,
   status: 'idle',
   error: null,
+  missingProjectId: null,
   projects: [],
 
   refreshProjects: () => {
@@ -107,14 +114,19 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       dirty: false,
       status: 'loaded',
       error: null,
+      missingProjectId: null,
     });
   },
 
   openProject: (projectId) => {
-    set({ status: 'loading', error: null, draft: null, saved: null });
+    set({ status: 'loading', error: null, missingProjectId: null, draft: null, saved: null });
     const project = loadProject(projectId);
     if (!project) {
-      set({ status: 'error', error: `Project "${projectId}" was not found.` });
+      set({
+        status: 'error',
+        error: `Project "${projectId}" was not found.`,
+        missingProjectId: projectId,
+      });
       return;
     }
     set({
@@ -127,7 +139,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     });
   },
 
-  setLoadError: (message) => set({ status: 'error', error: message }),
+  setLoadError: (message) => set({ status: 'error', error: message, missingProjectId: null }),
 
   patchProject: (patch) => {
     const draft = get().draft;
@@ -279,7 +291,15 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       clearTimeout(autoCommitTimer);
       autoCommitTimer = null;
     }
-    set({ draft: null, saved: null, isNew: false, dirty: false, status: 'idle', error: null });
+    set({
+      draft: null,
+      saved: null,
+      isNew: false,
+      dirty: false,
+      status: 'idle',
+      error: null,
+      missingProjectId: null,
+    });
   },
 
   isReadOnly: () => get().draft?.status === 'archived',
